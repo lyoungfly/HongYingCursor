@@ -1,0 +1,13 @@
+*.exe
+*.zip
+*.pdb
+*.log
+*.user
+.vs/
+obj/
+bin/
+设置.ini
+源码/本地测试输出/
+开发验证/
+Thumbs.db
+.DS_Store
