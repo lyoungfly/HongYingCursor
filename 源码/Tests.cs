@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using HongYing;
 
-class Checks {
+partial class Checks {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadImage(IntPtr mod,string f,uint type,int w,int h,int flags);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int index);
@@ -432,8 +432,8 @@ class Checks {
     [STAThread] static void Main(string[] args) {try{Test(args);}catch(Exception e){Console.WriteLine(e.GetType().Name+": "+e.Message);Environment.ExitCode=1;}} static void Test(string[] args) {
         Win.SetProcessDpiAwarenessContext(new IntPtr(-4));
         Application.EnableVisualStyles();
-        Dynamics(); ClickMotion(); CheckSpearActions(); CheckCompanions(); FanAnimation(); FanPivotFrames(); if(args.Length>0 && args[0]=="math")return;ClickSurface(); if(args.Length>0 && args[0]=="surface")return;
-        CheckNativeRoles();
+        Dynamics(); CheckBronze(); ClickMotion(); CheckSpearActions(); CheckCompanions(); FanAnimation(); FanPivotFrames(); if(args.Length>0 && args[0]=="math")return;ClickSurface(); if(args.Length>0 && args[0]=="surface")return;
+        CheckNativeRoles(); CheckHandSlot();
         foreach(string path in Directory.GetFiles("指针","*.cur")) {
             foreach(int n in new int[]{24,32,40,48,56,64,72,80,96,128,192,256}) {
                 IntPtr h=LoadImage(IntPtr.Zero,Path.GetFullPath(path),2,n,n,16);

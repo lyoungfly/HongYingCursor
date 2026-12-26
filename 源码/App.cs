@@ -11,7 +11,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("红缨枪")]
 [assembly: AssemblyDescription("红缨枪桌面指针与动态绸带")]
 [assembly: AssemblyProduct("红缨枪")]
-[assembly: AssemblyVersion("4.6.0.0")]
+[assembly: AssemblyVersion("4.7.1.0")]
 
 namespace HongYing {
 internal sealed class CursorSlot : IDisposable {
@@ -77,12 +77,34 @@ internal sealed class CursorSlot : IDisposable {
         } finally {Win.Free(ref icon);}
         return copy;
     }
+    internal static bool IsBronzeHand(IntPtr current,int n){
+        if(Assembly.GetExecutingAssembly().GetManifestResourceInfo("HongYing.Bronze.png")==null)return false;
+        using(Bitmap bronze=Companion.Knuckle(n)){
+            IntPtr sample=Spear.CreateFrame(bronze,Point.Empty);
+            try {
+                // SetSystemCursor may resample a colour cursor. Match both the premultiplied
+                // pixels and the open silhouette, with a separate exact check on the hotspot.
+                Point tip;
+                if(Win.Measure(current,out tip)!=new Size(n,n)||tip!=Point.Empty)return false;
+                byte[] actual,reference;
+                if(Picture(current,out actual)==0||Picture(sample,out reference)==0||actual.Length!=reference.Length)return false;
+                int error=0,mass=0,alphaError=0,alpha=0;
+                for(int i=0;i<actual.Length;i++){
+                    int d=Math.Abs((int)actual[i]-reference[i]);
+                    error+=d;mass+=reference[i];
+                    if((i&3)==3){alphaError+=d;alpha+=reference[i];}
+                }
+                return mass>0 && error<.18*mass && alphaError<.14*alpha;
+            }finally{Win.DestroyCursor(sample);}
+        }
+    }
     public static bool IsSpear(int role) {
         Point tip;
         IntPtr current=Win.Load(role);
         Size dim=Win.Measure(current,out tip);
         int n=dim.Width;
         if(n!=dim.Height || Array.IndexOf(Settings.Sizes,n)<0 || tip!=Companion.Tip(n,role))return false;
+        if(role==Win.Hand && IsBronzeHand(current,n))return true;
         IntPtr candidate;
         using(Bitmap image=Companion.Render(n,role,true))candidate=Spear.CreateFrame(image,tip);
         try {
@@ -127,17 +149,24 @@ internal sealed class CursorSlot : IDisposable {
         if(!Win.SetSystemCursor(copy,role)){Win.DestroyCursor(copy);Win.Check(false);}
         applied=Fingerprint(Win.Load(role));
     }
-    public void Set(int size) {
+    // Static link cursors have no secondary animation or tassel.
+    public void SetLink(int size,Settings cfg) {
+        if(role!=Win.Hand)throw new InvalidOperationException();
+        if(cfg.BronzeHand)Set(size,bronze:true);
+        else if(cfg.Link)Set(size);
+        else Restore();
+    }
+    public void Set(int size, bool bronze=false) {
         lock(gate){
             if(saved!=IntPtr.Zero && !Owned)throw new InvalidOperationException("系统指针已被其他程序更改。");
             IntPtr primary=IntPtr.Zero,point=IntPtr.Zero;
             try{
                 byte[] data;
-                using(Bitmap b=Companion.Render(size,role,true)){
+                using(Bitmap b=bronze?Companion.Knuckle(size):Companion.Render(size,role,true)){
                     primary=Spear.CreateFrame(b,Companion.Tip(size,role));
-                    data=Companion.Weapon(role)?Spear.Pixels(b,System.Drawing.Imaging.PixelFormat.Format32bppPArgb):null;
+                    data=!bronze&&Companion.Weapon(role)?Spear.Pixels(b,System.Drawing.Imaging.PixelFormat.Format32bppPArgb):null;
                 }
-                if(Companion.Weapon(role))using(Bitmap m=Spear.Contact(size))point=Spear.CreateFrame(m);
+                if(!bronze&&Companion.Weapon(role))using(Bitmap m=Spear.Contact(size))point=Spear.CreateFrame(m);
                 if(saved==IntPtr.Zero){saved=Snapshot(role);}
                 Apply(primary);
                 ReleaseFrames();extent=size;body=primary;mark=point;pixels=data;
@@ -183,6 +212,9 @@ internal sealed class CursorSlot : IDisposable {
 internal sealed class Settings {
     public static readonly int[] Sizes={40,48,56,64,72,80,96,112,128};
     public int Size=56, Length=1;
+    // The legacy Link flag applies only to the gold spear.
+    public bool BronzeHand=true;
+    public bool GoldLink {get{return Link && !BronzeHand;}}
     public bool Link=true, Shield=true, Fan=true, Sparks=true, Combo=true;
     static string FileName {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"设置.ini");}}
     public void Load() {
@@ -194,6 +226,7 @@ internal sealed class Settings {
                 if(kv[0]=="Size" && Array.IndexOf(Sizes,val)>=0)Size=val;
                 if(kv[0]=="Length" && val>=-1 && val<=2)Length=val;
                 if(kv[0]=="Link")Link=val>0;
+                if(kv[0]=="BronzeHand")BronzeHand=val>0;
                 if(kv[0]=="Shield")Shield=val>0;
                 if(kv[0]=="Fan")Fan=val>0;
                 if(kv[0]=="Sparks")Sparks=val>0;
@@ -202,7 +235,7 @@ internal sealed class Settings {
         } catch(IOException){}catch(UnauthorizedAccessException){}
     }
     public void Save() {
-        try{File.WriteAllLines(FileName,new string[]{"Size="+Size,"Length="+Length,"Link="+(Link?1:0),"Shield="+(Shield?1:0),"Fan="+(Fan?1:0),"Sparks="+(Sparks?1:0),"Combo="+(Combo?1:0)});}
+        try{File.WriteAllLines(FileName,new string[]{"Size="+Size,"Length="+Length,"Link="+(Link?1:0),"BronzeHand="+(BronzeHand?1:0),"Shield="+(Shield?1:0),"Fan="+(Fan?1:0),"Sparks="+(Sparks?1:0),"Combo="+(Combo?1:0)});}
         catch(IOException){}catch(UnauthorizedAccessException){}
     }
 }
@@ -213,7 +246,7 @@ internal sealed class Tray : ApplicationContext {
     readonly ToolStripMenuItem sparks=new ToolStripMenuItem("突刺时留下朱红光点"),combo=new ToolStripMenuItem("右键连招（挑、刺、拨）");
     readonly Settings cfg=new Settings();
     readonly ContextMenuStrip menu=new ContextMenuStrip();
-    readonly ToolStripMenuItem pause=new ToolStripMenuItem(),links=new ToolStripMenuItem("指向链接时换成金刃");
+    readonly ToolStripMenuItem pause=new ToolStripMenuItem(),links=new ToolStripMenuItem("链接选择（小手）");
     readonly ToolStripMenuItem size=new ToolStripMenuItem("指针大小"),length=new ToolStripMenuItem("飘带长度");
     readonly NotifyIcon tray=new NotifyIcon();
     readonly System.Windows.Forms.Timer poll=new System.Windows.Forms.Timer();
@@ -245,7 +278,13 @@ internal sealed class Tray : ApplicationContext {
             item.Click+=delegate{cfg.Length=value;Change(false);};
             length.DropDownItems.Add(item);
         }
-        links.Click+=delegate{cfg.Link=!cfg.Link;Change(true);};
+        string[] styles={"青铜指虎","金刃红缨枪","系统小手"};
+        for(int i=0;i<styles.Length;i++){
+            int choice=i;
+            ToolStripMenuItem style=new ToolStripMenuItem(styles[i]);
+            style.Click+=delegate{cfg.BronzeHand=choice==0;cfg.Link=choice==1;Change(true);};
+            links.DropDownItems.Add(style);
+        }
         fan.Click+=delegate{cfg.Fan=!cfg.Fan;Change(true);};
         shield.Click+=delegate{cfg.Shield=!cfg.Shield;Change(true);};
         menu.Items.Add(size);menu.Items.Add(length);menu.Items.Add(links);
@@ -264,7 +303,7 @@ internal sealed class Tray : ApplicationContext {
     }
     void RestoreAll(){arrow.Restore();hand.Restore();waiting.Restore();starting.Restore();text.Restore();}
     void Ending(object s,SessionEndingEventArgs e){
-        if(!closed){animator.Configure(cfg.Size,cfg.Length,cfg.Link,false,false,false);RestoreAll();}
+        if(!closed){animator.Configure(cfg.Size,cfg.Length,cfg.GoldLink,false,false,false);RestoreAll();}
     }
     void Tick(object s,EventArgs e) {
         if(quit.WaitOne(0)){ExitThread();return;}
@@ -282,11 +321,11 @@ internal sealed class Tray : ApplicationContext {
         cfg.Save();
     }
     void SetRunning(bool on) {
-        animator.Configure(cfg.Size,cfg.Length,cfg.Link,false,false,false);
+        animator.Configure(cfg.Size,cfg.Length,cfg.GoldLink,false,false,false);
         try {
             if(on) {
                 arrow.Set(cfg.Size);
-                if(cfg.Link)hand.Set(cfg.Size);else hand.Restore();
+                hand.SetLink(cfg.Size,cfg);
                 if(cfg.Shield){waiting.Set(cfg.Size);starting.Set(cfg.Size);}
                 else {waiting.Restore();starting.Restore();}
                 if(cfg.Fan)text.Set(cfg.Size);else text.Restore();
@@ -301,12 +340,15 @@ internal sealed class Tray : ApplicationContext {
         pause.Text=running?"暂停并还原":"启用红缨枪";
         tray.Text=running?"红缨枪  ·  "+Spear.Span(cfg.Size)+" 像素":"红缨枪  ·  已暂停";
         sparks.Checked=cfg.Sparks;combo.Checked=cfg.Combo;
-        links.Checked=cfg.Link;fan.Checked=cfg.Fan;shield.Checked=cfg.Shield;
+        int selected=cfg.BronzeHand?0:cfg.Link?1:2;
+        for(int i=0;i<links.DropDownItems.Count;i++)
+            ((ToolStripMenuItem)links.DropDownItems[i]).Checked=i==selected;
+        fan.Checked=cfg.Fan;shield.Checked=cfg.Shield;
         for(int i=0;i<size.DropDownItems.Count;i++)
             ((ToolStripMenuItem)size.DropDownItems[i]).Checked=Settings.Sizes[i]==cfg.Size;
         for(int i=0;i<length.DropDownItems.Count;i++)
             ((ToolStripMenuItem)length.DropDownItems[i]).Checked=(i-1)==cfg.Length;
-        animator.Configure(cfg.Size,cfg.Length,cfg.Link,running,cfg.Shield,cfg.Fan,cfg.Sparks,cfg.Combo);
+        animator.Configure(cfg.Size,cfg.Length,cfg.GoldLink,running,cfg.Shield,cfg.Fan,cfg.Sparks,cfg.Combo);
     }
     public void Cleanup() {
         if(closed)return;closed=true;

@@ -40,14 +40,20 @@ internal static class Companion {
         }
     }
     static readonly Lazy<Source> fan=new Lazy<Source>(()=>new Source("Fan"));
+    static readonly Lazy<Source> bronze=new Lazy<Source>(()=>new Source("Bronze"));
     static readonly Lazy<Source> shield=new Lazy<Source>(()=>new Source("Shield"));
     static float Unit(float x){return x<0?0:x>1?1:x;}
     static byte Byte(float c){return (byte)Math.Min(255,Math.Max(0,c+.5f));}
     // Sample in linear light with separate alpha, using the bounds of the
     // actual artwork. Restore local contrast once, at the destination size.
-    static Bitmap Detail(int n,bool paper,Rectangle rect) {
-        Source src=paper?fan.Value:shield.Value;
-        Rectangle crop=paper?new Rectangle(207,8,306,2156):new Rectangle(5,8,1230,1239);
+    public static Bitmap Knuckle(int n){
+        int span=Spear.Span(n);
+        return Detail(n,false,new Rectangle(0,0,span,span),true);
+    }
+    static Bitmap Detail(int n,bool paper,Rectangle rect,bool fist=false) {
+        Source src=fist?bronze.Value:paper?fan.Value:shield.Value;
+        Rectangle crop=fist?new Rectangle(0,0,src.width,src.width):
+            paper?new Rectangle(207,8,306,2156):new Rectangle(5,8,1230,1239);
         int w=rect.Width,h=rect.Height;
         int taps=Math.Min(32,Math.Max(6,(crop.Width+w-1)/w));
         float[] tone=new float[w*h*4];
@@ -98,6 +104,14 @@ internal static class Companion {
                     bool center=Math.Abs(x-w/2)<=n/164;
                     red=center?255:173;green=center?213:24;blue=center?123:12;
                 }
+            } else if(fist){
+                // Keep narrow patinated bronze edges distinct from the open holes.
+                float gain=1-Unit((w-44)/150f);
+                float mid=light*(1.03f+.04f*gain)+(light-sum/weight)*(.30f+.46f*gain);
+                blue=mid+(tone[k]-light)*1.04f;
+                green=mid+(tone[k+1]-light)*1.04f;
+                red=mid+(tone[k+2]-light)*1.10f;
+                a=Unit((coverage-.09f)*1.22f);
             } else {
                 double dx=x+.5-w*.5,dy=y+.5-h*.5;
                 double edge=w*.5-Math.Sqrt(dx*dx+dy*dy);
@@ -111,7 +125,12 @@ internal static class Companion {
             pixels[k]=Byte(Math.Min(255,blue)*a);pixels[k+1]=Byte(Math.Min(255,green)*a);
             pixels[k+2]=Byte(Math.Min(255,red)*a);pixels[k+3]=Byte(255*a);
         }
-        return BitmapOf(w,h,pixels);
+        if(!fist)return BitmapOf(w,h,pixels);
+        // Native cursors and the foreground layer use the same n x n canvas.
+        byte[] frame=new byte[n*n*4];
+        for(int row=0;row<h;row++)Buffer.BlockCopy(pixels,4*row*w,frame,4*row*n,4*w);
+        frame[0]=165;frame[1]=226;frame[2]=255;frame[3]=255;
+        return BitmapOf(n,n,frame);
     }
     static Bitmap BitmapOf(int w,int h,byte[] bytes) {
         var b=new Bitmap(w,h,PixelFormat.Format32bppPArgb);

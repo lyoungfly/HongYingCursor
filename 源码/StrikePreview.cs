@@ -14,7 +14,7 @@ class StrikePreview {
     sealed class Panel:IDisposable {
         public readonly SpearAction action;
         readonly Tassel hair;
-        readonly Point tip;
+        public Point tip;
         readonly Bitmap image,contact;
         readonly byte[] metal;
         public Panel(int x,int y,int size,bool link=false){
@@ -126,5 +126,56 @@ class StrikePreview {
             foreach(Panel p in panels)p.Dispose();
         }
     }
-    static void Main(string[] args){Export(args[0],true);if(args.Length==1)Export(args[0],false);}
+    static double Ease(double v){v=Math.Min(1,Math.Max(0,v));return v*v*(3-2*v);}
+    // A deterministic hover over a Windows link, followed by an ordinary left-press.
+    static void LinkPreview(string ff){
+        const int width=760,height=298;
+        string args="-v error -y -f rawvideo -pix_fmt bgra -s 760x298 -r 60 -i pipe:0 "+
+            "-map 0:v:0 -an -c:v libx264 -threads 3 -crf 13 -pix_fmt yuv420p -movflags +faststart \"预览\\青铜指虎.mp4\" "+
+            "-filter_complex \"[0:v]fps=30,split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle[gif]\" -map \"[gif]\" -loop 0 \"预览\\青铜指虎.gif\"";
+        var command=new ProcessStartInfo(ff,args){CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true};
+        using(var enc=Process.Start(command))
+        using(var frame=new Bitmap(width,height,PixelFormat.Format32bppPArgb))
+        using(var layer=new Bitmap(820,820,PixelFormat.Format32bppPArgb))
+        using(var g=Graphics.FromImage(frame))
+        using(var arrow=new Panel(116,122,124))
+        using(var hand=Companion.Knuckle(124))
+        using(var caption=new Font("Microsoft YaHei UI",20,FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var button=new Font("Microsoft YaHei UI",23,FontStyle.Regular,GraphicsUnit.Pixel))
+        using(var gold=new SolidBrush(Color.FromArgb(237,204,151)))
+        using(var charcoal=new SolidBrush(Color.FromArgb(20,31,39)))
+        using(var warm=new SolidBrush(Color.FromArgb(244,237,221)))
+        using(var ink=new SolidBrush(Color.FromArgb(96,57,35)))
+        using(var fmt=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center}){
+            g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+            var bytes=new byte[width*height*4];
+            Rectangle link=new Rectangle(444,88,249,82);
+            for(int tick=0;tick<576;tick++){
+                double t=tick/120.0;
+                double travel=Ease((t-.65)/.92)-Ease((t-2.91)/.95);
+                Point p=new Point(120+(int)(466*travel),128+(int)(12*travel-18*Math.Sin(travel*Math.PI)));
+                bool hover=link.Contains(p);
+                arrow.tip=p;
+                arrow.Step(t,tick==33||tick==500,false);
+                if(tick%2!=0)continue;
+                g.FillRectangle(charcoal,0,0,380,height);
+                g.FillRectangle(warm,380,0,380,height);
+                g.DrawString("普通区域  ·  左键突刺",caption,gold,190,41,fmt);
+                g.DrawString("系统小手  ·  悬停显示指虎",caption,ink,570,41,fmt);
+                using(var bg=new SolidBrush(hover?Color.FromArgb(136,38,28):Color.FromArgb(214,199,174)))
+                    g.FillRectangle(bg,link);
+                g.DrawString("查看详情",button,hover?warm:ink,569,123,fmt);
+                if(hover)g.DrawImageUnscaled(hand,p);else arrow.Draw(g,layer);
+                if(tick==226)frame.Save(@"预览\青铜指虎.png",ImageFormat.Png);
+                var db=frame.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,frame.PixelFormat);
+                try {Marshal.Copy(db.Scan0,bytes,0,bytes.Length);}finally{frame.UnlockBits(db);}
+                enc.StandardInput.BaseStream.Write(bytes,0,bytes.Length);
+            }
+            enc.StandardInput.Close();enc.WaitForExit();
+            if(enc.ExitCode!=0)throw new InvalidOperationException("链接预览导出失败");
+        }
+    }
+    static void Main(string[] args){
+        if(args.Length>1 && args[1]=="--bronze"){LinkPreview(args[0]);return;}
+        Export(args[0],true);if(args.Length==1)Export(args[0],false);}
 }

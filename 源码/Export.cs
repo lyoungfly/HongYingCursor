@@ -9,6 +9,7 @@ class Export {
         int[] sizes={24,32,40,48,56,64,72,80,96,128,192,256};
         Spear.Export(@"指针\红缨枪_银刃.cur",sizes,false,false);
         Spear.Export(@"指针\红缨枪_金刃.cur",sizes,true,false);
+        Spear.ExportFrames(@"指针\青铜指虎.cur",sizes,false,Companion.Knuckle,n=>Point.Empty);
         foreach(int role in new int[]{Win.Text,Win.Wait,Win.Starting}) {
             string name=role==Win.Text?"合扇_文本选择":role==Win.Wait?"枪盾_忙碌":"枪盾_后台加载";
             Spear.ExportFrames(@"指针\"+name+".cur",sizes,false,n=>Companion.Render(n,role,false),n=>Companion.Tip(n,role));
